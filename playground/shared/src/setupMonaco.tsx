@@ -6,6 +6,7 @@ import { loader, type Monaco } from "@monaco-editor/react";
 import * as monaco from "monaco-editor";
 import EditorWorker from "monaco-editor/editor/editor.worker?worker";
 import JsonWorker from "monaco-editor/languages/features/json/json.worker?worker";
+import { configureToml } from "./useToml";
 
 self.MonacoEnvironment = {
   getWorker(_, label) {
@@ -51,6 +52,7 @@ export function setupMonaco(
   defineTomlLanguage(monaco);
   defineCommentsLanguage(monaco);
 
+  configureToml(settingsSchema.schema);
   monaco.json.jsonDefaults.setDiagnosticsOptions({
     schemas: [settingsSchema],
   });

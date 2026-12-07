@@ -764,7 +764,7 @@ export class PlaygroundSession {
     model.onWillDispose(() => syncDisposable.dispose());
   }
 
-  private model(name: string): editor.ITextModel | null {
+  model(name: string): editor.ITextModel | null {
     return this.monaco.editor.getModel(this.monaco.Uri.file(name));
   }
 }

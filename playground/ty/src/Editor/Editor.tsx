@@ -951,7 +951,11 @@ class PlaygroundServer
   }
 
   goToLocation(location: DiagnosticDetailLocation): void {
-    this.openCodeEditor(this.editor, this.uriForPath(location.path), location);
+    if (
+      this.openCodeEditor(this.editor, this.uriForPath(location.path), location)
+    ) {
+      this.editor.focus();
+    }
   }
 
   private mapNavigationTarget(link: LocationLink): languages.LocationLink {

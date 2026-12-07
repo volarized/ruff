@@ -8,6 +8,7 @@ import type {
   TextRange,
   Diagnostic as TyDiagnostic,
 } from "ty_wasm";
+import { type editor, Range as MonacoRange } from "monaco-editor";
 import classNames from "classnames";
 import {
   type DiagnosticDetail,
@@ -20,6 +21,7 @@ import { useMemo } from "react";
 
 interface Props {
   diagnostics: Diagnostic[];
+  tomlMarkers?: editor.IMarkerData[];
   currentFilePath: string | null;
   theme: Theme;
 
@@ -28,18 +30,31 @@ interface Props {
 
 export default function Diagnostics({
   diagnostics: unsorted,
+  tomlMarkers,
   currentFilePath,
   theme,
   onGoTo,
 }: Props) {
   const diagnostics = useMemo(() => {
-    const sorted = [...unsorted];
-    sorted.sort((a, b) => {
-      return (a.textRange?.start ?? 0) - (b.textRange?.start ?? 0);
-    });
+    if (tomlMarkers) {
+      return tomlMarkers
+        .toSorted(MonacoRange.compareRangesUsingStarts)
+        .map((marker) => ({
+          id: "ty.toml",
+          message: marker.message,
+          range: {
+            start: { line: marker.startLineNumber, column: marker.startColumn },
+            end: { line: marker.endLineNumber, column: marker.endColumn },
+          },
+          annotations: [],
+          subDiagnostics: [],
+        }));
+    }
 
-    return sorted;
-  }, [unsorted]);
+    return unsorted.toSorted(
+      (a, b) => (a.textRange?.start ?? 0) - (b.textRange?.start ?? 0),
+    );
+  }, [unsorted, tomlMarkers]);
 
   return (
     <div
@@ -73,7 +88,7 @@ function Items({
   currentFilePath,
   onGoTo,
 }: {
-  diagnostics: Array<Diagnostic>;
+  diagnostics: PanelDiagnostic[];
   currentFilePath: string | null;
   onGoTo(location: DiagnosticDetailLocation): void;
 }) {
@@ -173,11 +188,18 @@ function Items({
   );
 }
 
-export interface Diagnostic {
+interface PanelDiagnostic {
+  range: {
+    start: { line: number; column: number };
+    end: { line: number; column: number };
+  } | null;
   id: string;
   message: string;
   annotations: DiagnosticAnnotation[];
   subDiagnostics: SubDiagnostic[];
+}
+
+export interface Diagnostic extends PanelDiagnostic {
   severity: Severity;
   tags: DiagnosticTag[];
   range: Range | null;

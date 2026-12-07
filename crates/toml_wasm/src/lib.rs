@@ -10,6 +10,8 @@ use serde::Serialize;
 use toml::de::{DeTable, DeValue};
 use wasm_bindgen::prelude::*;
 
+mod completion;
+
 #[wasm_bindgen(typescript_custom_section)]
 const TYPES: &str = r#"
 export interface Span {
@@ -27,7 +29,22 @@ export interface ParsedToml {
     spans: [number, Span][];
     errors: Problem[];
 }
+
+export interface CompletionContext {
+    jsonPrefix: string;
+    existing: string[];
+    kind: "key" | "value" | "table" | "arrayTable";
+    range: Span;
+    closing: string;
+}
 "#;
+
+/// Return the JSON context up to the cursor and the TOML token to replace.
+#[wasm_bindgen(js_name = completionContext, unchecked_return_type = "CompletionContext | undefined")]
+pub fn completion_context(text: &str, offset: usize) -> Result<JsValue, JsError> {
+    let context = completion::context(text, offset);
+    Ok(serde_wasm_bindgen::to_value(&context)?)
+}
 
 /// Render settings as TOML for copying or downloading a configuration.
 #[wasm_bindgen]

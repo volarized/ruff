@@ -26,15 +26,11 @@ import SecondarySideBar from "./SecondarySideBar";
 import SettingsEditor from "./SettingsEditor";
 import SourceEditor from "./SourceEditor";
 import Diagnostics from "./Diagnostics";
+import type { Playground } from "./api";
 import { editor } from "monaco-editor";
 import IStandaloneCodeEditor = editor.IStandaloneCodeEditor;
 
 type Tab = "Source" | "Settings";
-
-export interface Source {
-  pythonSource: string;
-  settingsSource: string;
-}
 
 interface CheckResult {
   diagnostics: Diagnostic[];
@@ -43,19 +39,12 @@ interface CheckResult {
 }
 
 type Props = {
-  source: Source;
+  source: Playground;
   theme: Theme;
-
-  onSourceChanged(source: string): void;
-  onSettingsChanged(settings: string): void;
+  onChange(source: Playground): void;
 };
 
-export default function Editor({
-  source,
-  theme,
-  onSourceChanged,
-  onSettingsChanged,
-}: Props) {
+export default function Editor({ source, theme, onChange }: Props) {
   const editorRef = useRef<IStandaloneCodeEditor | null>(null);
   const [tab, setTab] = useState<Tab>("Source");
   const [secondaryTool, setSecondaryTool] = useState<SecondaryTool | null>(
@@ -264,14 +253,18 @@ export default function Editor({
                 source={source.pythonSource}
                 theme={theme}
                 diagnostics={checkResult.diagnostics}
-                onChange={onSourceChanged}
+                onChange={(pythonSource) =>
+                  onChange({ ...source, pythonSource })
+                }
                 onMount={handleSourceEditorMount}
               />
               <SettingsEditor
                 visible={tab === "Settings"}
                 source={source.settingsSource}
                 theme={theme}
-                onChange={onSettingsChanged}
+                onChange={(settingsSource) =>
+                  onChange({ ...source, settingsSource })
+                }
               />
             </Panel>
             {tab === "Source" && (

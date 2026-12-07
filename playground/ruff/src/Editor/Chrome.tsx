@@ -2,7 +2,11 @@ import { loader } from "@monaco-editor/react";
 import { useCallback, useRef, useState } from "react";
 import { default as initRuff, LogLevel, Workspace } from "ruff_wasm";
 import { Header, useTheme, setupMonaco, downloadZip } from "shared";
-import { DEFAULT_PYTHON_SOURCE, RUFF_SCHEMA } from "../constants";
+import {
+  DEFAULT_PYTHON_SOURCE,
+  DEFAULT_SETTINGS,
+  RUFF_SCHEMA,
+} from "../constants";
 import type { Playground } from "./api";
 import Editor from "./Editor";
 import {
@@ -12,15 +16,13 @@ import {
   persistLocal,
   restore,
   settingsFile,
-  stringify,
 } from "./settings";
 
-function defaultPlayground(): Playground {
-  return {
-    pythonSource: DEFAULT_PYTHON_SOURCE,
-    settingsSource: stringify(Workspace.defaultSettings()),
-  };
-}
+const DEFAULT_PLAYGROUND: Playground = {
+  pythonSource: DEFAULT_PYTHON_SOURCE,
+  settingsSource: DEFAULT_SETTINGS,
+  settingsFormat: "toml",
+};
 
 export default function Chrome() {
   const initPromise = useRef<null | Promise<void>>(null);
@@ -45,7 +47,7 @@ export default function Chrome() {
   }, []);
 
   function handleReset() {
-    handleChange(defaultPlayground());
+    handleChange(DEFAULT_PLAYGROUND);
     setResetCount((count) => count + 1);
   }
 
@@ -105,5 +107,5 @@ async function startPlayground(): Promise<Playground> {
     schema: RUFF_SCHEMA,
   });
 
-  return (await restore()) ?? defaultPlayground();
+  return (await restore()) ?? DEFAULT_PLAYGROUND;
 }

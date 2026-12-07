@@ -13,6 +13,19 @@ export const RUFF_SCHEMA = {
   },
 };
 
+// Leave lint.select unset so Ruff picks the default rules for the active preview mode.
+export const DEFAULT_SETTINGS = `preview = false
+line-length = 88
+
+[lint]
+extend-select = []
+ignore = []
+
+[format]
+quote-style = "double"
+indent-style = "space"
+`;
+
 export const DEFAULT_PYTHON_SOURCE =
   "import os\n" +
   "\n" +

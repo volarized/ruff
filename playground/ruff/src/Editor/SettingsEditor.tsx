@@ -1,6 +1,7 @@
 import MonacoEditor from "@monaco-editor/react";
 import type { editor } from "monaco-editor";
-import { stringifyToml, type Theme } from "shared";
+import { useState } from "react";
+import { stringifyToml, type Theme, useTomlEditor } from "shared";
 import type { SettingsFormat } from "./api";
 import { asToml, parseSettings } from "./settings";
 
@@ -17,9 +18,13 @@ export default function SettingsEditor({
   theme: Theme;
   onChange: (source: string) => void;
 }) {
+  const [model, setModel] = useState<editor.ITextModel | null>(null);
+  useTomlEditor(visible && format === "toml" ? model : null);
+
   function handleMount(editor: editor.IStandaloneCodeEditor) {
     const model = editor.getModel();
     if (!model) return;
+    setModel(model);
 
     editor.addAction({
       id: "copyAsRuffToml",

@@ -7,25 +7,6 @@ import {
   type SettingsFormat,
 } from "./api";
 
-export type Settings = { [K: string]: any };
-
-/**
- * Stringify a settings object to JSON.
- */
-export function stringify(settings: Settings): string {
-  return JSON.stringify(
-    settings,
-    (k, v) => {
-      if (v instanceof Map) {
-        return Object.fromEntries(v.entries());
-      } else {
-        return v;
-      }
-    },
-    2,
-  );
-}
-
 export async function parseSettings(source: string, format: SettingsFormat) {
   return format === "toml" ? parseToml(source) : JSON.parse(source);
 }

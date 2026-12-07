@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import test from "node:test";
+import test, { after, before, describe } from "node:test";
 import { initSync } from "toml_wasm";
 import schema from "../../../ty.schema.json" with { type: "json" };
+import { DEFAULT_SETTINGS, RUFF_SCHEMA } from "../../ruff/src/constants.ts";
 import {
   complete,
   configure,
@@ -158,4 +159,38 @@ test("settings reject incomplete assignments and duplicate keys", () => {
   const text = 'line-length =\n[format]\nquote-style = "single"';
   assert.throws(() => parseSettings(text));
   assert.throws(() => parseSettings("line-length = 88\nline-length = 79"));
+});
+
+describe("ruff.toml", () => {
+  before(() => configure(RUFF_SCHEMA));
+  after(() => configure(schema));
+
+  test("the starter inherits Ruff's default selection", async () => {
+    assert.deepEqual(await validate(DEFAULT_SETTINGS), []);
+    const settings = parseSettings(DEFAULT_SETTINGS);
+    assert.equal(settings.lint.select, undefined);
+    assert.deepEqual(settings.lint["extend-select"], []);
+  });
+
+  test("complete rule selectors inside arrays and underline only the invalid selector", async () => {
+    assert.equal(
+      await accept('[lint]\nignore = ["F401", "B0|"]', '"B006"'),
+      '[lint]\nignore = ["F401", "B006"]',
+    );
+    const text = '[lint]\nignore = ["F401", "ZZZ"]';
+    const [problem] = await validate(text);
+    assert.equal(text.slice(problem.range.start, problem.range.end), '"ZZZ"');
+    assert.match(problem.message, /Unknown rule selector/);
+  });
+
+  test("complete nested tables and formatter options", async () => {
+    assert.equal(await accept("[lint.is|]", "isort"), "[lint.isort]");
+    const text = '[format]\nquote-style = "other"';
+    assert.deepEqual(await markedText(text), ['"other"']);
+    const fixed = await accept(text.replace("other", "s|"), '"single"');
+    assert.deepEqual(await validate(fixed), []);
+    assert.deepEqual(parseSettings(fixed), {
+      format: { "quote-style": "single" },
+    });
+  });
 });

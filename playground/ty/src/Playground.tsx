@@ -13,6 +13,8 @@ import {
   ErrorMessage,
   Header,
   setupMonaco,
+  parseToml,
+  stringifyToml,
   useTheme,
   downloadZip,
 } from "shared";
@@ -106,12 +108,10 @@ export default function Playground() {
         !Object.keys(downloadFiles).some(isConfigurationFile)
       ) {
         try {
-          const toml = await import("smol-toml");
-          const tomlContent = toml.stringify(
+          downloadFiles["ty.toml"] = await stringifyToml(
             JSON.parse(downloadFiles[SETTINGS_FILE_NAME]),
           );
           delete downloadFiles[SETTINGS_FILE_NAME];
-          downloadFiles["ty.toml"] = tomlContent;
         } catch {
           // Keep the original JSON file if conversion fails.
         }
@@ -164,7 +164,7 @@ export default function Playground() {
 
       // Invalid TOML settings would prevent clearing the JSON override after opening the file.
       if (isConfigurationFile(newName) && !session.hasConfigurationFile()) {
-        updateOptions(workspace, "{}", setError);
+        void session.syncOptions("{}");
       }
       if (!isSettingsFile(newName)) {
         newHandle = workspace.openFile(newName, content);
@@ -302,24 +302,18 @@ function isConfigurationFile(name: string): boolean {
   return name === "ty.toml" || name === "pyproject.toml";
 }
 
-export const DEFAULT_SETTINGS = JSON.stringify(
-  {
-    environment: {
-      "python-version": "3.14",
-    },
-    analysis: {
-      "return-type-inference": "never",
-      "strict-equality-semantics": false,
-      "strict-generic-narrowing": false,
-    },
-    rules: {
-      "experimental-syntax": "ignore",
-      "undefined-reveal": "ignore",
-    },
-  },
-  null,
-  4,
-);
+const DEFAULT_SETTINGS = `[environment]
+python-version = "3.14"
+
+[analysis]
+return-type-inference = "never"
+strict-equality-semantics = false
+strict-generic-narrowing = false
+
+[rules]
+experimental-syntax = "ignore"
+undefined-reveal = "ignore"
+`;
 
 const DEFAULT_PROGRAM = `from typing import Literal
 
@@ -346,7 +340,7 @@ print(with_style("ty is a fast type checker for Python.", "fast", "underlined"))
 const DEFAULT_WORKSPACE = {
   files: {
     "main.py": DEFAULT_PROGRAM,
-    "ty.json": DEFAULT_SETTINGS,
+    "ty.toml": DEFAULT_SETTINGS,
   },
   current: "main.py",
 };
@@ -645,22 +639,6 @@ async function startPlayground(): Promise<InitializedPlayground> {
   };
 }
 
-function updateOptions(
-  workspace: Workspace | null,
-  content: string | null,
-  setError: (error: string | null) => void,
-) {
-  content = content ?? DEFAULT_SETTINGS;
-
-  try {
-    const settings = JSON.parse(content);
-    workspace?.updateOptions(settings);
-    setError(null);
-  } catch (error) {
-    setError(`Failed to update 'ty.json' options: ${formatError(error)}`);
-  }
-}
-
 function updateFile(
   workspace: Workspace,
   handle: FileHandle,
@@ -731,11 +709,25 @@ export class PlaygroundSession {
     return this.model(name)?.getValue() ?? null;
   }
 
-  syncOptions(): void {
-    const content = this.hasConfigurationFile()
-      ? "{}"
-      : this.text(SETTINGS_FILE_NAME);
-    updateOptions(this.workspace, content, this.setError);
+  async syncOptions(
+    json = this.hasConfigurationFile() ? "{}" : this.text(SETTINGS_FILE_NAME),
+  ) {
+    try {
+      if (json != null) {
+        this.workspace.updateOptions(JSON.parse(json));
+      } else {
+        const defaults = await parseToml(DEFAULT_SETTINGS);
+        // A configuration file could have been added while the worker loaded.
+        if (this.hasConfigurationFile() || this.model(SETTINGS_FILE_NAME)) {
+          return;
+        }
+        this.workspace.updateOptions(defaults);
+        this.onChanged();
+      }
+      this.setError(null);
+    } catch (error) {
+      this.setError(`Failed to update options: ${formatError(error)}`);
+    }
   }
 
   hasConfigurationFile(): boolean {
@@ -755,7 +747,7 @@ export class PlaygroundSession {
       if (handle != null) {
         updateFile(this.workspace, handle, content, this.setError);
       } else if (name === SETTINGS_FILE_NAME && !this.hasConfigurationFile()) {
-        updateOptions(this.workspace, content, this.setError);
+        void this.syncOptions(content);
       }
 
       this.onChanged();

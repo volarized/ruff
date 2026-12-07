@@ -2,8 +2,7 @@ import { loader } from "@monaco-editor/react";
 import { useCallback, useRef, useState } from "react";
 import { default as initRuff, LogLevel, Workspace } from "ruff_wasm";
 import { Header, useTheme, setupMonaco, downloadZip } from "shared";
-import { DEFAULT_PYTHON_SOURCE } from "../constants";
-import ruffSchema from "../../../../ruff.schema.json";
+import { DEFAULT_PYTHON_SOURCE, RUFF_SCHEMA } from "../constants";
 import type { Playground } from "./api";
 import Editor from "./Editor";
 import {
@@ -103,7 +102,7 @@ async function startPlayground(): Promise<Playground> {
   setupMonaco(monaco, {
     uri: "https://raw.githubusercontent.com/astral-sh/ruff/main/ruff.schema.json",
     fileMatch: ["ruff.json"],
-    schema: ruffSchema,
+    schema: RUFF_SCHEMA,
   });
 
   return (await restore()) ?? defaultPlayground();

@@ -1,6 +1,7 @@
 import {
   useCallback,
   useDeferredValue,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -27,6 +28,7 @@ import SettingsEditor from "./SettingsEditor";
 import SourceEditor from "./SourceEditor";
 import Diagnostics from "./Diagnostics";
 import type { Playground } from "./api";
+import { parseSettings } from "./settings";
 import { editor } from "monaco-editor";
 import IStandaloneCodeEditor = editor.IStandaloneCodeEditor;
 
@@ -161,13 +163,19 @@ export default function Editor({ source, theme, resetCount, onChange }: Props) {
   );
 
   const deferredSource = useDeferredValue(source);
+  const workspace = useWorkspace(deferredSource);
+  const { pythonSource } = deferredSource;
 
   const checkResult: CheckResult = useMemo(() => {
-    const { pythonSource, settingsSource } = deferredSource;
+    if (!workspace || workspace instanceof Error) {
+      return {
+        diagnostics: [],
+        error: workspace?.message ?? null,
+        secondary: null,
+      };
+    }
 
     try {
-      const config = JSON.parse(settingsSource);
-      const workspace = new Workspace(config, PositionEncoding.Utf16);
       const diagnostics = workspace.check(pythonSource);
 
       let secondary: SecondaryPanelResult = null;
@@ -228,7 +236,7 @@ export default function Editor({ source, theme, resetCount, onChange }: Props) {
         secondary: null,
       };
     }
-  }, [deferredSource, secondaryTool]);
+  }, [workspace, pythonSource, secondaryTool]);
 
   const { defaultLayout, onLayoutChange } = useDefaultLayout({
     groupId: "main",
@@ -264,6 +272,7 @@ export default function Editor({ source, theme, resetCount, onChange }: Props) {
               <SettingsEditor
                 visible={tab === "Settings"}
                 source={source.settingsSource}
+                format={source.settingsFormat ?? "json"}
                 theme={theme}
                 onChange={(settingsSource) =>
                   onChange({ ...source, settingsSource })
@@ -318,6 +327,33 @@ export default function Editor({ source, theme, resetCount, onChange }: Props) {
       ) : null}
     </>
   );
+}
+
+// Python edits reuse the current workspace without another trip to the TOML worker.
+function useWorkspace({ settingsSource, settingsFormat = "json" }: Playground) {
+  const [workspace, setWorkspace] = useState<Workspace | Error | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      try {
+        const settings = await parseSettings(settingsSource, settingsFormat);
+        if (!cancelled) {
+          setWorkspace(new Workspace(settings, PositionEncoding.Utf16));
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setWorkspace(
+            error instanceof Error ? error : new Error(String(error)),
+          );
+        }
+      }
+    }
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [settingsSource, settingsFormat]);
+  return workspace;
 }
 
 function parseSecondaryTool(tool: string): SecondaryTool | null {

@@ -1,5 +1,11 @@
 import lzstring from "lz-string";
-import { fetchPlayground, savePlayground, type Playground } from "./api";
+import { parseToml, stringifyToml } from "shared";
+import {
+  fetchPlayground,
+  savePlayground,
+  type Playground,
+  type SettingsFormat,
+} from "./api";
 
 export type Settings = { [K: string]: any };
 
@@ -20,12 +26,23 @@ export function stringify(settings: Settings): string {
   );
 }
 
-export async function settingsFile({ settingsSource }: Playground) {
-  const toml = await import("smol-toml");
+export async function parseSettings(source: string, format: SettingsFormat) {
+  return format === "toml" ? parseToml(source) : JSON.parse(source);
+}
+
+/** Preserve TOML comments and formatting when copying or downloading settings. */
+export function asToml(source: string, format: SettingsFormat) {
+  return format === "toml" ? source : stringifyToml(JSON.parse(source));
+}
+
+export async function settingsFile({
+  settingsSource,
+  settingsFormat = "json",
+}: Playground) {
   try {
     return {
       format: "toml",
-      content: toml.stringify(JSON.parse(settingsSource)),
+      content: await asToml(settingsSource, settingsFormat),
     };
   } catch {
     // Keep the original JSON if it can't be converted to TOML.

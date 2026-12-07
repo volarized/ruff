@@ -2,9 +2,13 @@ const API_URL = import.meta.env.PROD
   ? "https://api.astral-1ad.workers.dev"
   : "http://localhost:8787";
 
+export type SettingsFormat = "toml" | "json";
+
 export type Playground = {
   pythonSource: string;
   settingsSource: string;
+  // Playgrounds saved before TOML support contain JSON and omit this field.
+  settingsFormat?: SettingsFormat;
 };
 
 /**

@@ -1,4 +1,4 @@
-import init, { parse, type Problem } from "toml_wasm";
+import init, { completionContext, parse, type Problem } from "toml_wasm";
 import {
   getLanguageService,
   type JSONSchema,
@@ -66,4 +66,78 @@ export async function validate(text: string): Promise<Problem[]> {
     });
   }
   return problems;
+}
+
+function isTable(schema: JSONSchema | boolean, array: boolean): boolean {
+  if (typeof schema === "boolean") return false;
+  if (schema.anyOf) return schema.anyOf.some((s) => isTable(s, array));
+  if (!array) return schema.type === "object";
+  return (
+    schema.type === "array" &&
+    schema.items != null &&
+    !Array.isArray(schema.items) &&
+    isTable(schema.items, false)
+  );
+}
+
+export async function complete(text: string, offset: number) {
+  const context = completionContext(text, offset);
+  if (!context) return null;
+
+  const { jsonPrefix, kind, closing, range: token, existing } = context;
+  const { doc, ast } = jsonDocument(jsonPrefix);
+  const range = { start: Math.min(offset, token.start), end: token.end };
+  const gap = text.slice(range.start, token.start);
+  const first = text[token.start];
+  const quote = first === "'" || first === '"' ? first : "";
+  const items = [];
+  function suggestion(
+    label: string,
+    insertText: string,
+    documentation?: string | { value: string },
+  ) {
+    const value =
+      typeof documentation === "string" ? documentation : documentation?.value;
+    return {
+      label,
+      insertText: gap + insertText,
+      documentation: value ? { value } : undefined,
+    };
+  }
+
+  if (kind === "value") {
+    const result = await service.doComplete(
+      doc,
+      doc.positionAt(jsonPrefix.length),
+      ast,
+    );
+    for (const { label, documentation } of result?.items ?? []) {
+      // JSON null and object snippets don't have a TOML spelling.
+      if (!label.startsWith('"') && label !== "true" && label !== "false") {
+        continue;
+      }
+      const value =
+        quote === "'" && !label.includes("'")
+          ? label.replaceAll('"', "'")
+          : label;
+      items.push(suggestion(label, value, documentation));
+    }
+  } else {
+    const node = ast.getNodeFromOffset(jsonPrefix.length, true);
+    const matches = await service.getMatchingSchemas(doc, ast);
+    const properties = matches.find(
+      (m) => m.node === node && m.schema.properties,
+    )?.schema.properties;
+    const configured = new Set(existing);
+    for (const [label, schema] of Object.entries(properties ?? {})) {
+      if (kind !== "arrayTable" && configured.has(label)) continue;
+      if (kind !== "key" && !isTable(schema, kind === "arrayTable")) continue;
+      const description =
+        typeof schema === "object" ? schema.description : undefined;
+      items.push(
+        suggestion(label, quote + label + quote + closing, description),
+      );
+    }
+  }
+  return { range, isValue: kind === "value", items };
 }

@@ -27,6 +27,7 @@ export default function Chrome() {
   const initPromise = useRef<null | Promise<void>>(null);
   const [source, setSource] = useState<Playground | null>(null);
   const [revision, setRevision] = useState(0);
+  const [resetCount, setResetCount] = useState(0);
   const [theme, setTheme] = useTheme();
 
   if (initPromise.current == null) {
@@ -46,6 +47,7 @@ export default function Chrome() {
 
   function handleReset() {
     handleChange(defaultPlayground());
+    setResetCount((count) => count + 1);
   }
 
   async function handleDownload() {
@@ -80,7 +82,12 @@ export default function Chrome() {
 
       <div className="flex grow">
         {source != null && (
-          <Editor theme={theme} source={source} onChange={handleChange} />
+          <Editor
+            theme={theme}
+            source={source}
+            resetCount={resetCount}
+            onChange={handleChange}
+          />
         )}
       </div>
     </main>

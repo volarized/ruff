@@ -41,10 +41,11 @@ interface CheckResult {
 type Props = {
   source: Playground;
   theme: Theme;
+  resetCount: number;
   onChange(source: Playground): void;
 };
 
-export default function Editor({ source, theme, onChange }: Props) {
+export default function Editor({ source, theme, resetCount, onChange }: Props) {
   const editorRef = useRef<IStandaloneCodeEditor | null>(null);
   const [tab, setTab] = useState<Tab>("Source");
   const [secondaryTool, setSecondaryTool] = useState<SecondaryTool | null>(
@@ -247,7 +248,9 @@ export default function Editor({ source, theme, onChange }: Props) {
 
         <Panel id="main" minSize={100}>
           <PanelGroup id="vertical" orientation="vertical" className="h-full">
-            <Panel minSize={100} id="editor">
+            {/* Monaco owns the text between resets. Writing each render's value back
+                to the model can overwrite keystrokes that arrived in the meantime. */}
+            <Panel key={resetCount} minSize={100} id="editor">
               <SourceEditor
                 visible={tab === "Source"}
                 source={source.pythonSource}

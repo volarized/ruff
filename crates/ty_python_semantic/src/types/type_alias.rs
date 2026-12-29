@@ -787,6 +787,31 @@ impl<'db> TypeAliasType<'db> {
         }
     }
 
+    pub(super) fn recursive_type_normalized_impl(
+        self,
+        db: &'db dyn Db,
+        env: &ProgramEnvironment<'db>,
+        div: Type<'db>,
+        nested: bool,
+    ) -> Option<Self> {
+        let Some(specialization) = self.specialization(db) else {
+            return Some(self);
+        };
+        // In `A = list[Identity[type["A"]]]`, the marker is stored in Identity's
+        // arguments. Look through those arguments without unfolding the alias body.
+        if !visitor::any_over_type_including_alias_arguments(db, env, Type::TypeAlias(self), |ty| {
+            ty.same_divergent_marker(div) || ty.is_pending_narrowing()
+        }) {
+            return Some(self);
+        }
+        if nested {
+            return None;
+        }
+        // For `A = Container[type["A"]]`, keep Container and normalize its arguments.
+        let normalized = specialization.recursive_type_normalized_impl(db, env, div, false)?;
+        Some(self.with_stored_specialization(db, normalized))
+    }
+
     /// Rewrite stored arguments without evaluating the alias's definition or defaults.
     fn map_stored_specialization(
         self,
@@ -798,7 +823,11 @@ impl<'db> TypeAliasType<'db> {
             return self;
         };
         let mapped = specialization.apply_type_mapping_impl(db, mapping, &[], visitor);
-        if mapped == specialization {
+        self.with_stored_specialization(db, mapped)
+    }
+
+    fn with_stored_specialization(self, db: &'db dyn Db, mapped: Specialization<'db>) -> Self {
+        if self.specialization(db) == Some(mapped) {
             return self;
         }
         match self {

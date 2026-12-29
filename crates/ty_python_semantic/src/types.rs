@@ -3928,7 +3928,7 @@ impl<'db> Type<'db> {
         if nested
             && matches!(
                 self,
-                Type::TypeAlias(_) | Type::Recursive(_) | Type::TypedDict(_) | Type::TypeVar(_)
+                Type::Recursive(_) | Type::TypedDict(_) | Type::TypeVar(_)
             )
             && any_over_type_including_alias_arguments(db, env, self, |ty| {
                 ty.is_pending_narrowing()
@@ -4015,7 +4015,9 @@ impl<'db> Type<'db> {
             Type::TypedDict(typed_dict) => typed_dict
                 .recursive_type_normalized_impl(db, env, div, nested)
                 .map(Type::TypedDict),
-            Type::TypeAlias(_) => Some(self),
+            Type::TypeAlias(alias) => alias
+                .recursive_type_normalized_impl(db, env, div, nested)
+                .map(Type::TypeAlias),
             Type::NewTypeInstance(newtype) => newtype
                 .recursive_type_normalized_impl(db, env, div, nested)
                 .map(Type::NewTypeInstance),

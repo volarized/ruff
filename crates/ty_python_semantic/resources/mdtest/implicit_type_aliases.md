@@ -2243,7 +2243,7 @@ def _(invalid_callable1: InvalidCallable1, invalid_callable2: InvalidCallable2):
 
 From the [typing spec on type aliases](https://typing.python.org/en/latest/spec/aliases.html):
 
-> Type aliases may be as complex as type hints in annotations – anything that is acceptable as a
+> Type aliases may be as complex as type hints in annotations - anything that is acceptable as a
 > type hint is acceptable in a type alias
 
 An assignment of a string literal creates a string variable, rather than an implicit type alias:
@@ -3062,6 +3062,267 @@ def invalid_even() -> Even:
 
 def invalid_odd() -> Odd:
     return ((1,),)  # error: [invalid-return-type]
+```
+
+### Lists of class objects
+
+Checking the caller first makes us infer the return annotation before checking the alias assignment.
+The recursive reference inside `Type` still leaves the outer list visible.
+
+`main.py`:
+
+```py
+from aliases import get_a
+
+value: int = get_a()  # error: [invalid-assignment]
+```
+
+`aliases.py`:
+
+```py
+from typing import List, Type
+
+A = List[Type["A"]]
+
+def get_a() -> A:
+    raise NotImplementedError
+```
+
+### Tuples of class objects
+
+`main.py`:
+
+```py
+from aliases import get_a
+
+value: int = get_a()  # error: [invalid-assignment]
+```
+
+`aliases.py`:
+
+```py
+from typing import Tuple, Type
+
+A = Tuple[Type["A"]]
+
+def get_a() -> A:
+    raise NotImplementedError
+```
+
+### Unions containing class objects
+
+`main.py`:
+
+```py
+from aliases import get_b
+
+value: int = get_b()  # error: [invalid-assignment]
+```
+
+`aliases.py`:
+
+```py
+from typing import List, Type, Union
+
+B = List["C"]
+C = Union[str, Type[B]]
+
+def get_b() -> B:
+    raise NotImplementedError
+```
+
+### Unions containing class objects with builtins
+
+`main.py`:
+
+```py
+from aliases import get_b
+
+value: int = get_b()  # error: [invalid-assignment]
+```
+
+`aliases.py`:
+
+```py
+B = list["C"]
+C = str | type[B]
+
+def get_b() -> B:
+    raise NotImplementedError
+```
+
+### Class objects in a PEP 613 alias
+
+`main.py`:
+
+```py
+from aliases import get_a
+
+value: int = get_a()  # error: [invalid-assignment]
+```
+
+`aliases.py`:
+
+```py
+from typing import List, Type, TypeAlias
+
+A = List["B"]
+B: TypeAlias = List[Type[A]]
+
+def get_a() -> A:
+    raise NotImplementedError
+```
+
+### Class objects passed through an identity alias
+
+```toml
+[environment]
+python-version = "3.12"
+```
+
+Checking the caller first makes us infer the return type while the recursive reference is still an
+argument to `Identity`.
+
+`main.py`:
+
+```py
+from aliases import get_a
+
+value: int = get_a()  # error: [invalid-assignment]
+```
+
+`aliases.py`:
+
+```py
+type Identity[T] = T
+A = list[Identity[type["A"]]]
+
+def get_a() -> A:
+    raise NotImplementedError
+```
+
+### Recursive class objects across modules
+
+```toml
+[environment]
+python-version = "3.12"
+```
+
+`main.py`:
+
+```py
+from aliases import get_a
+
+value: int = get_a()  # error: [invalid-assignment]
+```
+
+`aliases.py`:
+
+```py
+from other import B
+
+A = list["B"]
+
+def get_a() -> A:
+    raise NotImplementedError
+```
+
+`other.py`:
+
+```py
+from aliases import A
+
+type Identity[T] = T
+B = list[Identity[type[A]]]
+```
+
+### Class objects nested in a generic alias argument
+
+```toml
+[environment]
+python-version = "3.12"
+```
+
+`main.py`:
+
+```py
+from aliases import get_a
+
+value: int = get_a()  # error: [invalid-assignment]
+```
+
+`aliases.py`:
+
+```py
+type Container[T] = tuple[T]
+A = list[Container[tuple[type["A"]]]]
+
+def get_a() -> A:
+    raise NotImplementedError
+```
+
+### Class objects in a generic list alias
+
+```toml
+[environment]
+python-version = "3.12"
+```
+
+`main.py`:
+
+```py
+from aliases import get_a
+
+value: int = get_a()  # error: [invalid-assignment]
+```
+
+`aliases.py`:
+
+```py
+type Container[T] = list[T]
+A = Container[type["A"]]
+
+def get_a() -> A:
+    raise NotImplementedError
+```
+
+### Recursive class objects in a stub
+
+```toml
+[environment]
+python-version = "3.12"
+```
+
+`main.py`:
+
+```py
+from aliases import get_a
+
+value: int = get_a()  # error: [invalid-assignment]
+```
+
+`aliases.pyi`:
+
+```pyi
+type Identity[T] = T
+A = list[Identity[type["A"]]]
+
+def get_a() -> A: ...
+```
+
+### Class objects alongside a recursive reference
+
+A class object in a separate union member keeps its type at each level of the list.
+
+```py
+from typing import List, Type, Union
+
+Tree = List[Union[Type[int], "Tree"]]
+
+def inspect(tree: Tree):
+    reveal_type(tree[0])  # revealed: type[int] | Tree
+    tree.append(int)
+    tree.append([str])  # error: [invalid-argument-type]
 ```
 
 ### Self-recursion within mutually recursive aliases

@@ -105,6 +105,13 @@ impl<'db> SubclassOfType<'db> {
         // `type[A & B]` -> `type[A] & type[B]`
         match ty {
             Type::Never | Type::Divergent(_) => Ok(ty),
+            // The initial value of a recursive alias unfolds to itself. For
+            // `A = list[type["A"]]`, replacing that value with `Todo` would lose
+            // the cycle marker and add another `list` on every iteration. Keep
+            // the marker so cycle recovery can normalize the enclosing type.
+            Type::Recursive(recursive) if let Some(marker) = recursive.cycle_summary(db).cycle => {
+                Ok(marker)
+            }
             Type::Union(union) => union
                 .elements(db)
                 .iter()

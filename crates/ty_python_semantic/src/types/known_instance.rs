@@ -411,7 +411,9 @@ impl<'db> KnownInstanceType<'db> {
             Self::ConstraintSet(set) => Some(Self::ConstraintSet(set)),
             Self::ConstraintSetSolution(solution) => Some(Self::ConstraintSetSolution(solution)),
             Self::TypeVar(typevar) => Some(Self::TypeVar(typevar)),
-            Self::TypeAliasType(type_alias) => Some(Self::TypeAliasType(type_alias)),
+            Self::TypeAliasType(type_alias) => type_alias
+                .recursive_type_normalized_impl(db, env, div, nested)
+                .map(Self::TypeAliasType),
             Self::Field(field) => field
                 .recursive_type_normalized_impl(db, env, div, nested)
                 .map(Self::Field),
